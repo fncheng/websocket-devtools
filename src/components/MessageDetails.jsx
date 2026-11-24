@@ -104,7 +104,13 @@ const MessageDetails = ({
   const [filterInvert, setFilterInvert] = useState(false); // Invert filter
   const [selectedMessageKey, setSelectedMessageKey] = useState(null); // Selected message
   const [copiedMessageKey, setCopiedMessageKey] = useState(null); // Copied message key
-  const [sortOrder, setSortOrder] = useState("desc"); // 'asc' | 'desc' time sorting
+  const [sortOrder, setSortOrder] = useState(() => {
+    try {
+      return localStorage.getItem("websocket-message-sort-order") === "asc" ? "asc" : "desc";
+    } catch {
+      return "desc";
+    }
+  }); // 'asc' | 'desc' time sorting
   // Split layout direction: 'vertical' (list on top, detail below) | 'horizontal' (list left, detail right)
   const [layoutDirection, setLayoutDirection] = useState(() => {
     try {
@@ -343,7 +349,13 @@ const MessageDetails = ({
   };
 
   const handleSortToggle = () => {
-    setSortOrder(sortOrder === "desc" ? "asc" : "desc");
+    const next = sortOrder === "desc" ? "asc" : "desc";
+    setSortOrder(next);
+    try {
+      localStorage.setItem("websocket-message-sort-order", next);
+    } catch {
+      // Keep sorting usable when storage is unavailable.
+    }
   };
 
   // Toggle between vertical (top/bottom) and horizontal (left/right) split layout

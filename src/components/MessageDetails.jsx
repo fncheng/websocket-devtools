@@ -359,7 +359,7 @@ const MessageDetails = ({
     });
   };
 
-  const truncateMessage = (message, maxLength = 120) => {
+  const formatMessagePreview = (message) => {
     let displayText;
     
     // For protobuf messages, prefer decoded data for display in table
@@ -392,9 +392,7 @@ const MessageDetails = ({
       }
     }
     
-    displayText = displayText.replace(/\s+/g, " ").trim();
-    if (displayText.length <= maxLength) return displayText;
-    return displayText.substring(0, maxLength) + "...";
+    return displayText.replace(/\s+/g, " ").trim();
   };
 
   const getMessageLength = (message) => {
@@ -570,7 +568,7 @@ const MessageDetails = ({
           )}
         </span>
         {tags.length > 0 && <span className="message-tags">{tags}</span>}
-        <span className="message-text">{message.historyTruncated && <span>{t("sse.historyTruncated")} · </span>}{message.protocol === "sse" && <span title={`id: ${message.lastEventId || ""}`}>[{message.eventName || "message"}] </span>}{truncateMessage(message)}</span>
+        <span className="message-text">{message.historyTruncated && <span>{t("sse.historyTruncated")} · </span>}{message.protocol === "sse" && <span title={`id: ${message.lastEventId || ""}`}>[{message.eventName || "message"}] </span>}{formatMessagePreview(message)}</span>
       </div>
     );
   };

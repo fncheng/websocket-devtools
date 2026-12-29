@@ -140,6 +140,10 @@ Observation is bounded per stream by 8 MiB, 5,000 events, a 256 KiB parser buffe
 - Use [GitHub Issues](https://github.com/law-chain-hot/websocket-devtools/issues/new/choose) for bugs and feature requests
 - Follow [SECURITY.md](./SECURITY.md) to report a vulnerability privately
 
+## 🧰 From friends
+
+- [**Silverhand**](https://silverhand.build/?utm_source=github&utm_medium=referral&utm_campaign=websocket_devtools) — a workspace where your team and AI agents (Claude Code, Codex and more) talk, take tasks and ship together. Mac, iPhone and iPad. [GitHub](https://github.com/stickmy/silverhand)
+
 ---
 
 <img src="./ScreenShot/ScreenShot-long.png" alt="Main Interface" width="100%" style="border-radius: 8px;">
@@ -152,7 +156,7 @@ Observation is bounded per stream by 8 MiB, 5,000 events, a 256 KiB parser buffe
 
 </div> 
 
-[version-shield]: https://img.shields.io/badge/version-1.4.0-55b467?labelColor=black&logo=github&style=flat-square
+[version-shield]: https://img.shields.io/badge/version-1.5.0-55b467?labelColor=black&logo=github&style=flat-square
 [license-shield]: https://img.shields.io/badge/license-MIT-369eff?labelColor=black&logo=opensourceinitiative&style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome%20Web%20Store-Install-ffcb47?labelColor=black&logo=googlechrome&logoColor=white&style=flat-square
 [privacy-shield]: https://img.shields.io/badge/privacy-local%20only-c4f042?labelColor=black&logo=shield-check&style=flat-square

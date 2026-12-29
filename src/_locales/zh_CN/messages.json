@@ -771,6 +771,34 @@
     "message": "嵌套解析并填充",
     "description": "Translation for jsonViewer.controls.simulateNestedParse"
   },
+  "jsonViewer_contextMenu_label": {
+    "message": "JSON 右键菜单",
+    "description": "Translation for jsonViewer.contextMenu.label"
+  },
+  "jsonViewer_contextMenu_copyValue": {
+    "message": "复制值",
+    "description": "Translation for jsonViewer.contextMenu.copyValue"
+  },
+  "jsonViewer_contextMenu_copyPath": {
+    "message": "复制属性路径",
+    "description": "Translation for jsonViewer.contextMenu.copyPath"
+  },
+  "jsonViewer_contextMenu_copySelection": {
+    "message": "复制选中文本",
+    "description": "Translation for jsonViewer.contextMenu.copySelection"
+  },
+  "jsonViewer_contextMenu_pathHint": {
+    "message": "路径基于当前显示内容",
+    "description": "Translation for jsonViewer.contextMenu.pathHint"
+  },
+  "jsonViewer_contextMenu_copied": {
+    "message": "已复制",
+    "description": "Translation for jsonViewer.contextMenu.copied"
+  },
+  "jsonViewer_contextMenu_copyFailed": {
+    "message": "无法复制",
+    "description": "Translation for jsonViewer.contextMenu.copyFailed"
+  },
   "messageDetails_emptyState_selectConnection": {
     "message": "选择一个 WebSocket 连接以查看消息",
     "description": "Translation for messageDetails.emptyState.selectConnection"
@@ -1250,6 +1278,46 @@
   "messageDetails_projection_lengthTooltip": {
     "message": "原始消息字符长度",
     "description": "Translation for messageDetails.projection.lengthTooltip"
+  },
+  "sse_readOnly": {
+    "message": "仅观察",
+    "description": "Translation for sse.readOnly"
+  },
+  "sse_truncated": {
+    "message": "观察已截断",
+    "description": "Translation for sse.truncated"
+  },
+  "sse_historyTruncated": {
+    "message": "较早的 SSE 历史已丢弃",
+    "description": "Translation for sse.historyTruncated"
+  },
+  "sse_reason_byte_limit": {
+    "message": "字节数上限",
+    "description": "Translation for sse.reason.byte-limit"
+  },
+  "sse_reason_event_limit": {
+    "message": "事件数上限",
+    "description": "Translation for sse.reason.event-limit"
+  },
+  "sse_reason_buffer_limit": {
+    "message": "缓冲区上限",
+    "description": "Translation for sse.reason.buffer-limit"
+  },
+  "sse_reason_time_limit": {
+    "message": "时长上限",
+    "description": "Translation for sse.reason.time-limit"
+  },
+  "sse_reason_monitoring_paused": {
+    "message": "监控已暂停",
+    "description": "Translation for sse.reason.monitoring-paused"
+  },
+  "sse_reason_parser_error": {
+    "message": "解析错误",
+    "description": "Translation for sse.reason.parser-error"
+  },
+  "sse_reason_response_wrapper_error": {
+    "message": "响应包装不可用",
+    "description": "Translation for sse.reason.response-wrapper-error"
   },
   "extensionName": {
     "message": "WebSocket DevTools",

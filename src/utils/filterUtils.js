@@ -9,6 +9,9 @@
  */
 export const filterMessages = (messages, filters) => {
   const { direction = "all", text = "", invert = false } = filters;
+  const hasTextFilter = Boolean(text.trim());
+  const regex = parseRegexFromFilter(text);
+  const filterText = text.toLowerCase();
 
   return (
     messages
@@ -18,30 +21,17 @@ export const filterMessages = (messages, filters) => {
           return false;
         }
 
-        // Text content filter
-        if (text.trim()) {
-          // If user provided a regex in the form /pattern/flags, use it.
-          // Otherwise, fall back to case-insensitive substring matching (previous behavior).
-          const regex = parseRegexFromFilter(text);
-          let matchesText;
+        if (!hasTextFilter) return true;
 
-          if (regex) {
-            matchesText = regex.test(msg.data);
-          } else {
-            const messageContent = msg.data.toLowerCase();
-            const filterText = text.toLowerCase();
-            matchesText = messageContent.includes(filterText);
-          }
+        // SSE lifecycle events and binary frames have no raw text to match.
+        if (typeof msg.data !== "string") return invert;
 
-          // Apply invert logic
-          if (invert) {
-            return !matchesText; // Show messages that DON'T contain the text / match the regex
-          } else {
-            return matchesText; // Show messages that DO contain the text / match the regex
-          }
-        }
-
-        return true;
+        // Global and sticky regexes must start at the beginning of each message.
+        if (regex) regex.lastIndex = 0;
+        const matchesText = regex
+          ? regex.test(msg.data)
+          : msg.data.toLowerCase().includes(filterText);
+        return invert ? !matchesText : matchesText;
       })
       // Remove duplicates using Set for O(n) performance
       .filter((msg, index, arr) => {

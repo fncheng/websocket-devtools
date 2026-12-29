@@ -14,6 +14,7 @@ import {
   Rows2,
 } from "lucide-react";
 import { getCurrentLanguage, t } from "../utils/i18n.js";
+import { formatMessagePreviewText } from "../utils/messagePreview.js";
 import {
   buildMessageSections,
   createMessageGroupingCache,
@@ -25,6 +26,7 @@ import MessageProjectionValue from "./MessageProjectionValue.jsx";
 import {
   createMessageProjectionCache,
   buildProjectedSections,
+  getKeyboardNavigationTarget,
   getProjectedMessages,
   getVisibleProjectedMessages,
   parseProjectionPath,
@@ -103,7 +105,13 @@ const MessageDetails = ({
   const [filterInvert, setFilterInvert] = useState(false); // Invert filter
   const [selectedMessageKey, setSelectedMessageKey] = useState(null); // Selected message
   const [copiedMessageKey, setCopiedMessageKey] = useState(null); // Copied message key
-  const [sortOrder, setSortOrder] = useState("desc"); // 'asc' | 'desc' time sorting
+  const [sortOrder, setSortOrder] = useState(() => {
+    try {
+      return localStorage.getItem("websocket-message-sort-order") === "asc" ? "asc" : "desc";
+    } catch {
+      return "desc";
+    }
+  }); // 'asc' | 'desc' time sorting
   // Split layout direction: 'vertical' (list on top, detail below) | 'horizontal' (list left, detail right)
   const [layoutDirection, setLayoutDirection] = useState(() => {
     try {
@@ -270,22 +278,15 @@ const MessageDetails = ({
       if ((isTableFocused || hasSelectedMessage) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         
-        const currentIndex = selectedMessageKey 
-          ? visibleMessages.findIndex(msg => msg.messageId === selectedMessageKey)
-          : -1;
-        
-        let newIndex;
-        if (currentIndex === -1) {
-          // No message selected, select first message
-          newIndex = 0;
-        } else if (e.key === 'ArrowUp') {
-          newIndex = currentIndex > 0 ? currentIndex - 1 : currentIndex;
-        } else {
-          newIndex = currentIndex < visibleMessages.length - 1 ? currentIndex + 1 : currentIndex;
-        }
-        
-        if (newIndex >= 0 && newIndex < visibleMessages.length) {
-          const newMessageKey = visibleMessages[newIndex].messageId;
+        const targetMessage = getKeyboardNavigationTarget(
+          projectedMessages,
+          visibleMessages,
+          selectedMessageKey,
+          e.key === 'ArrowUp' ? "up" : "down"
+        );
+
+        if (targetMessage) {
+          const newMessageKey = targetMessage.messageId;
           setSelectedMessageKey(newMessageKey);
           
           // Scroll the selected row into view
@@ -316,7 +317,7 @@ const MessageDetails = ({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [visibleMessages, selectedMessageKey]);
+  }, [projectedMessages, visibleMessages, selectedMessageKey]);
 
   const formatTimestamp = (timestamp) => {
     const date = new Date(timestamp);
@@ -349,7 +350,13 @@ const MessageDetails = ({
   };
 
   const handleSortToggle = () => {
-    setSortOrder(sortOrder === "desc" ? "asc" : "desc");
+    const next = sortOrder === "desc" ? "asc" : "desc";
+    setSortOrder(next);
+    try {
+      localStorage.setItem("websocket-message-sort-order", next);
+    } catch {
+      // Keep sorting usable when storage is unavailable.
+    }
   };
 
   // Toggle between vertical (top/bottom) and horizontal (left/right) split layout
@@ -365,7 +372,7 @@ const MessageDetails = ({
     });
   };
 
-  const truncateMessage = (message, maxLength = 120) => {
+  const formatMessagePreview = (message) => {
     let displayText;
     
     // For protobuf messages, prefer decoded data for display in table
@@ -398,9 +405,7 @@ const MessageDetails = ({
       }
     }
     
-    displayText = displayText.replace(/\s+/g, " ").trim();
-    if (displayText.length <= maxLength) return displayText;
-    return displayText.substring(0, maxLength) + "...";
+    return formatMessagePreviewText(displayText);
   };
 
   const getMessageLength = (message) => {
@@ -555,10 +560,12 @@ const MessageDetails = ({
             {message.type === "open"
               ? t("messageDetails.connection.requestServed", { data: message.data || "WebSocket" })
               : message.type === "close"
-              ? t("messageDetails.connection.disconnected", { url: message.url || "WebSocket" })
+              ? (message.status === "paused" ? t("sse.reason.monitoring-paused") : message.status === "truncated" ? t("sse.truncated") : t("messageDetails.connection.disconnected", { url: message.url || "WebSocket" }))
               : message.type === "error"
               ? t("messageDetails.connection.connectionError")
-              : message.type}
+              : message.type === "history-summary" ? t("sse.historyTruncated")
+              : message.type === "connection" ? t("panel.connectionList.status.connecting")
+              : message.type === "truncated" ? `${t("sse.truncated")}: ${t(`sse.reason.${message.reason}`)}` : message.type}
           </span>
         </div>
       );
@@ -574,7 +581,7 @@ const MessageDetails = ({
           )}
         </span>
         {tags.length > 0 && <span className="message-tags">{tags}</span>}
-        <span className="message-text">{truncateMessage(message)}</span>
+        <span className="message-text">{message.historyTruncated && <span>{t("sse.historyTruncated")} · </span>}{message.protocol === "sse" && <span title={`id: ${message.lastEventId || ""}`}>[{message.eventName || "message"}] </span>}{formatMessagePreview(message)}</span>
       </div>
     );
   };
@@ -638,7 +645,8 @@ const MessageDetails = ({
             <div className="message-list-pane">
               <div className="details-header">
                 <div className="connection-info">
-                  <span className="connection-badge" title={connection.url}>{connection.url}</span>
+                  {(connection.historyTruncated || connection.messages.some((message) => message.historyTruncated)) && <span>{t("sse.historyTruncated")}</span>}
+                  <span className="connection-badge" title={connection.url}>{connection.protocol === "sse" ? `SSE · ${t("sse.readOnly")} · ${connection.sseSource} ${connection.method || ""} ${connection.httpStatus || ""} · ` : "WebSocket · "}{connection.url}</span>
                 </div>
                 <div className="controls">
                   <div className="control-row">
@@ -864,13 +872,14 @@ const MessageDetails = ({
                               message={selectedMessage}
                               className="compact"
                               showControls={true}
+                              enableJsonContextMenu={true}
                               onCopy={(data) => handleCopyMessage(data, messageKey)}
                               copyButtonText="📋 Copy"
                               copiedText="✓ Copied"
                               isCopied={copiedMessageKey === messageKey}
-                              showFavoritesButton={true}
-                              onAddToFavorites={handleAddToFavoritesFromViewer}
-                              onSimulate={(data) => {
+                              showFavoritesButton={connection.protocol !== "sse"}
+                              onAddToFavorites={connection.protocol === "sse" ? null : handleAddToFavoritesFromViewer}
+                              onSimulate={connection.protocol === "sse" ? null : (data) => {
                                 if (onOpenSimulatePanel) {
                                   onOpenSimulatePanel({
                                     tab: "editor",
@@ -879,7 +888,7 @@ const MessageDetails = ({
                                 }
                               }}
                             />
-                            {isIntercepting && (
+                            {isIntercepting && connection.protocol !== "sse" && (
                               <div className="intercept-actions">
                                 <button className="action-btn edit">{t("messageDetails.actions.edit")}</button>
                                 <button className="action-btn allow">{t("messageDetails.actions.allow")}</button>

@@ -6,6 +6,82 @@ let websocketData = {
   isMonitoring: true, // Monitoring enabled by default
 };
 
+// SSE history is bounded independently of existing WebSocket storage.
+const SSE_HISTORY_LIMIT = 20000;
+const SSE_HISTORY_BYTES = 16 * 1024 * 1024;
+let sseHistoryCount = 0;
+let sseHistoryBytes = 0;
+// Approximate retained serialized metadata and payload; this is not a JS heap measurement.
+function sseSize(event) { return JSON.stringify(event).length * 2; }
+function sseConnectionKey(event) { return `${event.tabId}:${event.id}`; }
+// Track the newest retained event so evicting an older one never needs another scan.
+const latestSseEvents = new Map();
+
+// Append a single delivery and apply the shared SSE quotas before notifying panels.
+function storeEvents(events) {
+  for (const event of events) {
+    websocketData.connections.push(event);
+    if (event.protocol !== "sse") continue;
+    latestSseEvents.set(sseConnectionKey(event), event);
+    sseHistoryCount++;
+    sseHistoryBytes += sseSize(event);
+  }
+
+  const affected = new Map();
+  const overBudget = () => sseHistoryCount > SSE_HISTORY_LIMIT || sseHistoryBytes > SSE_HISTORY_BYTES;
+  if (!overBudget()) return affected;
+
+  // Compact once per batch. Include any new truncation marker in the same byte budget.
+  const discarded = new Map();
+  websocketData.connections = websocketData.connections.filter(event => {
+    if (event.protocol !== "sse" || !overBudget()) return true;
+    const key = sseConnectionKey(event);
+    affected.set(key, { id: event.id, tabId: event.tabId });
+    sseHistoryCount--;
+    sseHistoryBytes -= sseSize(event);
+    const latest = latestSseEvents.get(key);
+    if (latest === event) {
+      latestSseEvents.delete(key);
+      if (event.type !== "history-summary") discarded.set(key, event);
+    } else if (!latest.historyTruncated) {
+      const originalSize = sseSize(latest);
+      latest.historyTruncated = true;
+      sseHistoryBytes += sseSize(latest) - originalSize;
+    }
+    return false;
+  });
+
+  // Summaries may use spare capacity only. Never evict newer records to make room.
+  for (const [key, removed] of discarded) {
+    if (sseHistoryCount >= SSE_HISTORY_LIMIT) break;
+    // Only a real terminal status should survive a later message for this connection.
+    const terminal = ["close", "error", "paused", "truncated"].includes(removed.status);
+    const summary = {
+      id: removed.id, tabId: removed.tabId, protocol: "sse", sseSource: removed.sseSource,
+      method: removed.method, httpStatus: removed.httpStatus,
+      status: terminal ? removed.status : "truncated", statusInferred: !terminal,
+      url: typeof removed.url === "string" ? removed.url.slice(0, 512) : "", type: "history-summary",
+      timestamp: removed.timestamp, direction: "system", messageId: `sse-history:${removed.id}`, historyTruncated: true,
+    };
+    const size = sseSize(summary);
+    if (sseHistoryBytes + size > SSE_HISTORY_BYTES) continue;
+    websocketData.connections.push(summary);
+    latestSseEvents.set(key, summary);
+    sseHistoryCount++;
+    sseHistoryBytes += size;
+  }
+  return affected;
+}
+// Notify live panels after forwarding the triggering event, so its connection exists first.
+function notifySseTruncation(affected) {
+  for (const connection of affected.values()) {
+    forwardToDevTools({ type: "sse-history-truncated", data: connection });
+  }
+}
+function isSseConnection(tabId, id) {
+  return typeof id === "string" && id.startsWith("sse_") || websocketData.connections.some(event => event.tabId === tabId && event.id === id && event.protocol === "sse");
+}
+
 // New: Maintain DevTools port <-> tabId mapping
 const devtoolsPorts = new Map(); // port -> tabId
 
@@ -146,10 +222,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       // Store connection data
-      websocketData.connections.push(message.data);
+      const affected = storeEvents([message.data]);
 
       // Forward to DevTools Panel
       forwardToDevTools(message);
+      notifySseTruncation(affected);
       sendResponse({ received: true });
       break;
     }
@@ -167,14 +244,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
-      // Process each event in the batch
-      batchData.forEach(eventData => {
-        // Add tabId to each event
-        eventData.tabId = sender.tab.id;
-        
-        // Store connection data
-        websocketData.connections.push(eventData);
-      });
+      for (const event of batchData) event.tabId = sender.tab.id;
+      const affected = storeEvents(batchData);
 
       // Forward batch to DevTools Panel
       const batchMessage = {
@@ -186,6 +257,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       };
       
       forwardToDevTools(batchMessage);
+      notifySseTruncation(affected);
       sendResponse({ received: true, batchSize: batchData.length });
       break;
     }
@@ -200,6 +272,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "simulate-message": {
       // If a tabId is specified, notify only that tab; otherwise, notify all tabs
       const targetTabId = message.data.tabId || null;
+      if (isSseConnection(targetTabId, message.data.connectionId)) { sendResponse({ success: false, error: "SSE is read-only" }); break; }
       notifyAllTabs("simulate-message", message.data, targetTabId);
       sendResponse({ success: true, simulated: true });
       break;
@@ -208,6 +281,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "simulate-system-event": {
       // Get current active tab ID (from devtools panel context)
       const systemEventTabId = message.data.tabId || null;
+      if (isSseConnection(systemEventTabId, message.data.connectionId)) { sendResponse({ success: false, error: "SSE is read-only" }); break; }
       notifyAllTabs("simulate-system-event", message.data, systemEventTabId);
       sendResponse({ success: true, simulated: true, eventType: message.data.eventType });
       break;
@@ -363,6 +437,12 @@ function clearTabConnections(tabId, navigationUrl = null) {
     (conn) => conn.tabId !== tabId
   );
 
+  const remainingSse = websocketData.connections.filter(event => event.protocol === "sse");
+  latestSseEvents.clear();
+  for (const event of remainingSse) latestSseEvents.set(sseConnectionKey(event), event);
+  sseHistoryCount = remainingSse.length;
+  sseHistoryBytes = remainingSse.reduce((total, event) => total + sseSize(event), 0);
+
   forwardToDevTools({
     type: "page-refresh",
     data: {
@@ -400,6 +480,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 // When extension starts up
 chrome.runtime.onStartup.addListener(() => {
+  latestSseEvents.clear();
+  sseHistoryCount = 0;
+  sseHistoryBytes = 0;
   websocketData = {
     connections: [],
     isMonitoring: true, // Monitoring enabled by default

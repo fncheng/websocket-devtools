@@ -14,6 +14,7 @@ import {
   Rows2,
 } from "lucide-react";
 import { getCurrentLanguage, t } from "../utils/i18n.js";
+import { formatMessagePreviewText } from "../utils/messagePreview.js";
 import {
   buildMessageSections,
   createMessageGroupingCache,
@@ -404,7 +405,7 @@ const MessageDetails = ({
       }
     }
     
-    return displayText.replace(/\s+/g, " ").trim();
+    return formatMessagePreviewText(displayText);
   };
 
   const getMessageLength = (message) => {

@@ -500,17 +500,6 @@ const WebSocketPanel = () => {
         window._wsInspectorPort = null;
       }
       
-      // Clean up health check
-      if (connectionHealthCheck) {
-        clearInterval(connectionHealthCheck);
-      }
-      
-      // Clean up connection check interval
-      if (connectionCheckInterval.current) {
-        clearInterval(connectionCheckInterval.current);
-        connectionCheckInterval.current = null;
-      }
-      
       // Clean up port connection
       if (port) {
         try {

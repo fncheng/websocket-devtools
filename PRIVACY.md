@@ -1,6 +1,6 @@
 # Privacy Policy for WebSocket DevTools
 
-**Last Updated: November 2026**
+**Last Updated: December 2026**
 
 ## Overview
 
@@ -16,40 +16,44 @@ WebSocket DevTools is a browser extension for Google Chrome and Microsoft Edge d
 - **No Cookies**: We do not set or use cookies for tracking purposes
 
 ### What We DO Process Locally
-- **WebSocket Traffic**: Intercepts and displays WebSocket messages on pages you choose to debug
-- **Extension Settings**: Stores your preferences (monitoring state, favorites) in local browser storage
+- **WebSocket Traffic**: Captures WebSocket messages on monitored pages, even before you open DevTools
+- **Extension Settings**: Stores preferences such as the popup switch and language locally
 - **Favorite Messages**: Saves WebSocket messages you mark as favorites for reuse
 - **Connection Data**: Temporarily holds WebSocket connection information during debugging sessions
 
-### Local Storage Only
-All data processing occurs entirely within your browser using browser-specific local storage APIs:
-- **chrome.storage.local** (Chrome) / **browser.storage.local** (Edge): For extension settings and preferences
-- **Browser Local Storage**: For temporary debugging data and favorites
+### Local Processing and Storage
+All processing takes place in your browser.
+- **Memory** holds captured WebSocket traffic and bounded SSE history. The extension does not automatically save this history to disk.
+- **Extension storage** (`chrome.storage.local`) saves settings such as the popup switch and language across sessions.
+- **Browser local storage** (`localStorage`) saves favorites and panel preferences across sessions.
 - **No Cloud Storage**: Nothing is synchronized to external servers
 
 ## How We Use Your Data
 
+### When monitoring starts
+The browser runs the extension's content script on matching HTTP and HTTPS pages and frames at document start. The popup switch controls whether that script loads the page's WebSocket and SSE monitoring code. Monitoring is on by default and can begin before you open DevTools. Changing the switch does not remove monitoring code from pages already loaded.
+
 ### SSE observation
 - **Data**: SSE connection URLs, available request method and HTTP status, event names, server event IDs and event data from page `EventSource` and `fetch` streams. Request bodies, credentials and authorization headers are not separately collected.
-- **Storage**: Captured events are held in bounded extension memory, not durable history. Existing WebSocket capture and optional saved favorites follow their respective policies below.
-- **Scope**: New pages are injected only while the extension is enabled. Existing injections follow the monitoring state; turning off the extension does not stop observation on already injected pages. Pause monitoring or reload the page to stop it. Observation can begin before DevTools is opened and pausing does not cancel application requests.
+- **Storage**: Captured events are held in bounded extension memory, not durable history. The background history can be lost when the extension service worker restarts.
+- **Scope**: Observation follows the monitoring state of the page. Pausing observation does not cancel application requests.
 
 ### WebSocket Monitoring
 - **Purpose**: To help you debug WebSocket connections on your chosen web pages
-- **Scope**: Only monitors pages where you actively use the DevTools panel
-- **Storage**: Data is temporarily held in memory and local storage during debugging sessions
-- **Retention**: Connection data is cleared when you close DevTools or refresh the page
+- **Scope**: Monitoring can capture traffic on any page where the monitoring code is running, even with the panel closed.
+- **Storage**: Captured traffic is held in memory. You can save individual messages as favorites.
+- **Retention**: A full page reload clears the tab's background history. Closing DevTools alone does not clear it.
 
 ### Favorites System
 - **Purpose**: To save frequently used WebSocket messages for testing
-- **Storage**: Stored locally in your browser using browser storage APIs (chrome.storage.local in Chrome, browser.storage.local in Edge)
+- **Storage**: Saved in the extension’s `localStorage`
 - **Control**: You can view, edit, or delete favorites at any time through the extension interface
 
 ### Settings and Preferences
 - **Purpose**: To remember your extension preferences across sessions
-- **Data**: Language preference, monitoring state, window positions
-- **Storage**: Stored locally using browser storage APIs (chrome.storage.local in Chrome, browser.storage.local in Edge)
-- **Control**: You can reset all settings by disabling and re-enabling the extension
+- **Data**: Language preference, popup switch, window positions
+- **Storage**: Saved in extension storage or `localStorage`
+- **Control**: Changing the popup switch leaves other saved preferences in place.
 
 ## Permissions and Their Purpose
 
@@ -103,7 +107,8 @@ All data processing occurs entirely within your browser using browser-specific l
 - Reset settings using the extension's reset functionality
 
 ### Opt-Out
-- Disable monitoring by turning off the extension
+- To prevent monitoring on new pages, turn off the switch in the extension popup. Reload each already open page with the switch off to stop monitoring there as well.
+- For a temporary pause, stop monitoring in the DevTools panel for each affected tab. Disconnecting the panel can restore the default monitoring state.
 - Uninstall the extension to remove all local data
 - Use incognito mode for temporary debugging without storage
 

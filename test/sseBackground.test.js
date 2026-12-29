@@ -110,3 +110,54 @@ test("SSE history eviction informs live panels about the affected older connecti
   assert.ok(updates.some(entry => entry.data.id === "sse_a" && entry.data.tabId === 7));
   assert.ok(sent.findIndex(entry => entry.type === "websocket-event" && entry.data.id === "sse_b") < sent.findIndex(entry => entry.type === "sse-history-truncated"));
 });
+
+// Exercise the actual background message handler with small quotas for reproducible eviction.
+async function createHistoryHarness(limit, bytes) {
+  let onMessage;
+  const hook = { addListener() {} };
+  const chrome = {
+    runtime: { onConnect: hook, onInstalled: hook, onMessage: { addListener(fn) { onMessage = fn; } }, onStartup: hook, onSuspend: hook, onUpdateAvailable: hook },
+    tabs: { onUpdated: hook },
+  };
+  const source = (await readFile(new URL("../src/background/background.js", import.meta.url), "utf8"))
+    .replace("const SSE_HISTORY_LIMIT = 20000;", `const SSE_HISTORY_LIMIT = ${limit};`)
+    .replace("const SSE_HISTORY_BYTES = 16 * 1024 * 1024;", `const SSE_HISTORY_BYTES = ${bytes};`);
+  const context = vm.createContext({ chrome, URL, console });
+  vm.runInContext(source, context);
+  return (events) => {
+    onMessage({ type: "websocket-event-batch", data: events }, { tab: { id: 7 } }, () => {});
+    const history = vm.runInContext("websocketData.connections", context);
+    const sse = history.filter(event => event.protocol === "sse");
+    assert.equal(vm.runInContext("sseHistoryCount", context), sse.length);
+    assert.equal(vm.runInContext("sseHistoryBytes", context), sse.reduce((total, event) => total + JSON.stringify(event).length * 2, 0));
+    return Array.from(history);
+  };
+}
+
+test("one-event streams cannot displace newer records by replenishing a full quota with summaries", async () => {
+  const store = await createHistoryHarness(100, 1000000);
+  const events = Array.from({ length: 101 }, (_, n) => ({ protocol: "sse", type: "message", id: `sse_${n}` }));
+  const socket = { id: "ws", type: "open" };
+  store([events[0], socket, ...events.slice(1, 100)]);
+  assert.deepEqual(store([events[100]]), [socket, ...events.slice(1)]);
+});
+
+test("byte eviction preserves Fetch metadata and never reports a history-only stream as active", async () => {
+  const cases = [
+    ["close", "close"], ["error", "error"], ["close", "paused"], ["close", "truncated"],
+    ["connection", "connecting"], ["open", "open"], ["message", undefined],
+  ];
+  for (const [type, status] of cases) {
+    const store = await createHistoryHarness(5, 1200);
+    const event = { protocol: "sse", sseSource: "fetch", method: "POST", httpStatus: 200, id: "sse_a",
+      type, status, url: "https://example.test/events" };
+    const [summary] = store([{ ...event, frameContext: { url: "x".repeat(1000) } }]);
+    assert.equal(summary.type, "history-summary");
+    assert.equal(summary.method, event.method);
+    assert.equal(summary.httpStatus, event.httpStatus);
+    const terminal = ["close", "error", "paused", "truncated"].includes(status);
+    assert.equal(summary.status, terminal ? status : "truncated");
+    assert.equal(summary.statusInferred, !terminal);
+    assert.equal(summary.frameContext, undefined);
+  }
+});

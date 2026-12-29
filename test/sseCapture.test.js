@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { getMessageConnectionStatus } from "../src/utils/connectionStatus.js";
 
 class FakeWebSocket {
   addEventListener() {}
@@ -49,6 +50,20 @@ test("SSE fetch parses UTF-8 and SSE records incrementally while preserving ordi
   const messages = h.events.filter(event => event.type === "message");
   assert.deepEqual(messages.map(e => [e.data, e.eventName, e.lastEventId]), [["中文\nnext", "delta", "9"], ["[DONE]", "message", "9"]]);
   assert.notEqual(messages[0].messageId, messages[1].messageId);
+  assert.deepEqual(h.events.map(event => event.type), ["connection", "open", "message", "message", "close"]);
+  assert.equal(getMessageConnectionStatus(h.events[1], messages[0]), "open");
+  assert.equal(getMessageConnectionStatus(h.events.at(-1), messages[0]), "close");
+});
+
+test("SSE messages reactivate history placeholders but preserve terminal states and WebSocket status", () => {
+  const message = { protocol: "sse", type: "message" };
+  assert.equal(getMessageConnectionStatus({ type: "connection", status: "connecting" }, message), "connecting");
+  assert.equal(getMessageConnectionStatus({ type: "history-summary", status: "truncated", statusInferred: true }, message), "open");
+  for (const status of ["paused", "truncated", "close", "error"]) {
+    assert.equal(getMessageConnectionStatus({ type: "close", status }, message), status);
+    assert.equal(getMessageConnectionStatus({ type: "history-summary", status, statusInferred: false }, message), status);
+  }
+  assert.equal(getMessageConnectionStatus({ status: "connecting" }, { type: "message" }), "connecting");
 });
 
 test("application cancellation reaches source and unread response is not consumed by observer", async () => {
@@ -109,8 +124,7 @@ test("oversized incomplete event truncates observation without changing applicat
 test("EventSource named open and error messages are not lifecycle events", async () => {
   const h = await harness(() => Promise.resolve(new Response()));
   const source = new h.win.EventSource("https://example.test/events");
-  source.addEventListener("error", () => {});
-  source.addEventListener("open", () => {});
+  // No page listener is required for these two reserved lifecycle names.
   for (const name of ["error", "open"]) {
     const event = new Event(name);
     Object.defineProperties(event, { data: { value: name }, lastEventId: { value: "42" } });

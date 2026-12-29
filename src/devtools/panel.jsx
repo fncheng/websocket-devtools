@@ -9,6 +9,7 @@ import FloatingSimulate from "../components/FloatingSimulate.jsx";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import ThemeToggle from "../components/ThemeToggle.jsx";
 import { useTheme } from "../hooks/useTheme.js";
+import { getMessageConnectionStatus } from "../utils/connectionStatus.js";
 import { initializeTheme } from "../utils/theme.js";
 import ExtensionIcon from "../Icons/ExtensionIcon.jsx";
 import { t, addLanguageChangeListener, getCurrentLanguage, initForPanel } from "../utils/i18n.js";
@@ -168,7 +169,7 @@ const WebSocketPanel = () => {
                   newConnectionsMap.set(eventData.id, {
                     ...eventData,
                     ...existing,
-                    status: existing?.status || "open",
+                    status: getMessageConnectionStatus(existing, eventData),
                     lastActivity: eventData.timestamp,
                     frameContext: existing?.frameContext || eventData.frameContext, // Preserve iframe context information
                   });
@@ -277,7 +278,7 @@ const WebSocketPanel = () => {
                 newConnections.set(eventData.id, {
                   ...eventData,
                   ...existing,
-                  status: existing?.status || "open",
+                  status: getMessageConnectionStatus(existing, eventData),
                   lastActivity: eventData.timestamp,
                   frameContext: existing?.frameContext || eventData.frameContext,
                 });
@@ -411,7 +412,7 @@ const WebSocketPanel = () => {
               newConnections.set(eventData.id, {
                 ...eventData,
                 ...existing,
-                status: existing?.status || "open",
+                status: getMessageConnectionStatus(existing, eventData),
                 lastActivity: eventData.timestamp,
                 frameContext: existing?.frameContext || eventData.frameContext, // Preserve iframe context information
               });
